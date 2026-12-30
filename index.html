@@ -46,13 +46,27 @@ button{font:inherit;font-weight:600;min-height:48px;padding:8px 24px;border:0;bo
     url: { getLocation: (h) => { setTimeout(() => h({ hash: lugar() })); } },
   } };
 
+  // La última pantalla queda en el teléfono (sin datos) para abrir sin señal. Con señal siempre se usa la nueva.
+  const GUARDADA = new URL('pantalla-guardada', location.href).href;
+  async function pantalla() {
+    const caja = await caches.open('plataforma').catch(() => null);
+    const vieja = await caja?.match(GUARDADA).then((r) => r?.text());
+    const nueva = pedir('pagina', []).then((html) => {
+      if (/<\/html>\s*$/.test(html)) caja?.put(GUARDADA, new Response(html)).catch(console.warn);
+      return html;
+    });
+    if (!vieja) return nueva;
+    return Promise.race([nueva, new Promise((ok) => setTimeout(ok, 6000, vieja))]).catch(() => vieja);
+  }
+  navigator.serviceWorker?.register('sw.js').catch(console.warn);
+
   const estado = document.getElementById('estado'), otra = document.getElementById('otra');
   const iconos = document.documentElement.innerHTML.match(/<!--iconos-->([\s\S]*?)<!--\/iconos-->/)[1];
   async function abrir() {
     otra.hidden = true;
     estado.textContent = 'Abriendo la plataforma…';
     try {
-      const html = await pedir('pagina', []);
+      const html = await pantalla();
       document.open();
       document.write(html.replace('</title>', () => '</title>' + iconos));
       document.close();
