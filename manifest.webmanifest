@@ -1,0 +1,11 @@
+{
+  "name": "Gestiones Seguridad, Salud Ocupacional y Medioambiente",
+  "short_name": "Segurar Cuyo",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b4ea2",
+  "icons": [{ "src": "icono.png", "sizes": "192x192", "type": "image/png" }]
+}

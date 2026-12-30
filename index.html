@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es-AR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Gestiones Seguridad, Salud Ocupacional y Medioambiente</title>
+<!--iconos--><link rel="icon" type="image/png" href="icono.png"><link rel="apple-touch-icon" href="icono.png"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b4ea2"><!--/iconos-->
+<style>
+:root{color-scheme:light dark}
+body{margin:0;min-height:100vh;display:grid;place-content:center;justify-items:center;gap:16px;padding:16px;box-sizing:border-box;text-align:center;font:17px/1.5 "Segoe UI",Roboto,sans-serif;background:light-dark(#fff,#10151c);color:light-dark(#141a21,#eef2f6)}
+img{width:96px;height:96px;border-radius:16px}p{margin:0;max-width:34ch}
+button{font:inherit;font-weight:600;min-height:48px;padding:8px 24px;border:0;border-radius:6px;background:#0b4ea2;color:#fff;cursor:pointer}[hidden]{display:none}
+</style></head><body>
+<img src="icono.png" alt="Segurar Cuyo">
+<p id="estado" role="status">Abriendo la plataforma…</p>
+<button id="otra" hidden>Probar de nuevo</button>
+<noscript>Esta página necesita JavaScript.</noscript>
+<script>
+// Página pública de entrada: no contiene datos. Pide la plataforma a Google sin mandar las cuentas abiertas en el
+// teléfono (credentials: 'omit'), porque con varias cuentas Google cambia la dirección y muestra un error de Drive.
+(() => {
+  const PLATAFORMA = 'https://script.google.com/macros/s/AKfycby3PiaJF3DrE_R70CrCXvoY8reoePF0NKZqrx2yHX2Y-ocNfZ0pLrXuEQgyR1WW_fEc/exec';
+
+  // El cuerpo va como texto simple: Google no responde la consulta previa que el navegador hace con otros tipos.
+  async function pedir(f, a) {
+    const r = await fetch(PLATAFORMA, { method: 'POST', body: JSON.stringify({ f, a }), credentials: 'omit', cache: 'no-store' });
+    if (!r.ok) throw new Error('Google respondió ' + r.status);
+    const x = await r.json();
+    if (x.falla) throw new Error(x.falla);
+    return x.ok;
+  }
+
+  // Lo mismo que ofrece Google dentro de Apps Script, para que la plataforma no note la diferencia.
+  const correr = (bien, mal) => new Proxy({}, {
+    get: (_, f) => f === 'withSuccessHandler' ? (h) => correr(h, mal)
+      : f === 'withFailureHandler' ? (h) => correr(bien, h)
+      : (...a) => { pedir(f, a).then((r) => bien && bien(r), (e) => mal && mal(e)); },
+  });
+  const lugar = () => { const h = location.hash.slice(1); try { return decodeURIComponent(h); } catch { return h; } };
+  window.google = { script: {
+    run: correr(),
+    history: {
+      push: (estado, _, h) => history.pushState(estado, '', h ? '#' + h : location.pathname),
+      setChangeHandler: (h) => addEventListener('popstate', () => h({ location: { hash: lugar() } })),
+    },
+    url: { getLocation: (h) => { setTimeout(() => h({ hash: lugar() })); } },
+  } };
+
+  const estado = document.getElementById('estado'), otra = document.getElementById('otra');
+  const iconos = document.documentElement.innerHTML.match(/<!--iconos-->([\s\S]*?)<!--\/iconos-->/)[1];
+  async function abrir() {
+    otra.hidden = true;
+    estado.textContent = 'Abriendo la plataforma…';
+    try {
+      const html = await pedir('pagina', []);
+      document.open();
+      document.write(html.replace('</title>', () => '</title>' + iconos));
+      document.close();
+    } catch (e) {
+      console.error(e);
+      estado.textContent = 'No se pudo abrir la plataforma. Revisá la conexión y probá de nuevo.';
+      otra.hidden = false;
+    }
+  }
+  otra.onclick = abrir;
+  abrir();
+})();
+</script></body></html>
