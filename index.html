@@ -58,6 +58,47 @@ button{font:inherit;font-weight:600;min-height:48px;padding:8px 24px;border:0;bo
     if (!vieja) return nueva;
     return Promise.race([nueva, new Promise((ok) => setTimeout(ok, 6000, vieja))]).catch(() => vieja);
   }
+  // El teléfono puede dejar la app abierta en segundo plano durante días sin volver a cargarla. Por eso, al volver a ella y cada
+  // diez minutos, se compara la pantalla abierta con la publicada. Si cambió, se guarda la nueva y se recarga cuando no hay nada
+  // a medio escribir ni guardándose; lo que está sin enviar vive en el teléfono y no se toca. Mientras tanto queda un botón.
+  const huella = async (t) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))));
+  function vigilar(html) {
+    let ultima = Date.now(), toque = 0, mirando = false, barra = null;
+    const RECARGA = 'entrada-recarga';
+    const reciente = () => { try { return Date.now() - Number(sessionStorage.getItem(RECARGA)) < 3e5; } catch { return true; } };
+    const recargar = () => { try { sessionStorage.setItem(RECARGA, Date.now()); } catch {} location.reload(); };
+    const ocupada = () => window.enUso ? window.enUso() : !!document.querySelector('dialog[open]') || document.getElementById('salir')?.textContent !== 'Salir';
+    function avisar() {
+      barra = document.createElement('div');
+      barra.id = 'version-nueva';
+      barra.style.cssText = 'position:fixed;inset:auto 0 0;z-index:8;display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#0b4ea2;color:#fff;font-weight:600';
+      barra.innerHTML = '<span role="status">Hay una versión nueva.</span><button style="font:inherit;min-height:44px;padding:6px 18px;border:0;border-radius:6px;background:#fff;color:#141a21;cursor:pointer">Actualizar</button>';
+      barra.lastChild.onclick = () => { if (document.getElementById('salir')?.textContent.endsWith('…')) return; recargar(); };
+      document.body.append(barra);
+      setInterval(() => { if (!reciente() && !ocupada() && (document.hidden || Date.now() - toque > 5000)) recargar(); }, 1500);
+    }
+    async function revisar() {
+      if (barra || mirando || document.hidden || Date.now() - ultima < 30000) return;
+      mirando = true;
+      ultima = Date.now();
+      try {
+        const mia = await huella(html);
+        if (await pedir('version', []) !== mia) {
+          const nueva = await pedir('pagina', []);
+          if (/<\/html>\s*$/.test(nueva) && await huella(nueva) !== mia) {
+            await caches.open('plataforma').then((c) => c.put(GUARDADA, new Response(nueva))).catch(console.warn);
+            avisar();
+          }
+        }
+      } catch { /* sin señal: se vuelve a mirar después */ }
+      mirando = false;
+    }
+    for (const t of ['pointerdown', 'keydown', 'input', 'scroll']) addEventListener(t, () => { toque = Date.now(); }, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', revisar);
+    for (const t of ['pageshow', 'focus', 'online']) addEventListener(t, revisar);
+    setInterval(() => { if (Date.now() - ultima > 6e5) revisar(); }, 30000);
+    setTimeout(revisar, 31000); // si con poca señal se abrió la guardada
+  }
   navigator.serviceWorker?.register('sw.js').catch(console.warn);
 
   const estado = document.getElementById('estado'), otra = document.getElementById('otra');
@@ -70,6 +111,7 @@ button{font:inherit;font-weight:600;min-height:48px;padding:8px 24px;border:0;bo
       document.open();
       document.write(html.replace('</title>', () => '</title>' + iconos));
       document.close();
+      vigilar(html);
     } catch (e) {
       console.error(e);
       estado.textContent = 'No se pudo abrir la plataforma. Revisá la conexión y probá de nuevo.';
